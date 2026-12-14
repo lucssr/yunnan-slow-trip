@@ -335,6 +335,10 @@ html,body{width:100%;height:100%;margin:0;background:#09090c}
     warm=style('warm'),shade=style('shade'),title=style('title'),intro=style('intro'),
     line=style('line'),gloss=style('gloss'),gleam=el('gloss').firstElementChild.style;
   const rings=[...root.querySelectorAll('.wm-ripple')];
+  // The artwork places the seal 276 px below the fold on a 480 px envelope.
+  const sealOffset=276-480/2;
+  // Keep animated surfaces composited through docking and the first lift.
+  for(const layer of [shadow,mask,wax,gloss,intro])layer.willChange='transform, opacity';
   const end=Number(root.dataset.duration),reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const sat=x=>Math.min(1,Math.max(0,x)),mix=(a,b,t)=>a+(b-a)*t;
   const smooth=u=>u*u*(3-2*u),soft=u=>u*u*u*(10+u*(-15+6*u)),land=u=>1-(1-u)**4*(1+4*u);
@@ -349,8 +353,11 @@ html,body{width:100%;height:100%;margin:0;background:#09090c}
     const lift=.39*smooth(travel)+.61*land(travel);
     const dock=soft(phase(1000,1650));
     const shellVis=1-ease(95,225)+ease(1100,1590);
-    const x=ox*(1-lift),y=oy*(1-lift)+(1-dock)*lift*46;
     const scale=mix(scale0*(1-.1*press),.94+.06*dock,lift);
+    // Align the whole envelope to the close-up, including on narrow screens.
+    // Give the lid headroom only once the wax is already moving up.
+    const follow=soft(phase(2010,2550));
+    const x=ox*(1-lift),y=mix(oy,(heroY-sealOffset*scale)*(1-follow),lift);
     mail.opacity=1;
     mail.transform='translate3d('+x+'px,'+y+'px,0) scale('+scale+')';
     start.hidden=t>175;
@@ -375,13 +382,13 @@ html,body{width:100%;height:100%;margin:0;background:#09090c}
     const stamp=phase(100,490);
     const hit=1+.11*ease(155,327)-.134*ease(327,476)+.024*ease(476,627);
     const zoom=mix(1,220*heroScale/132*hit/scale,lift*(1-dock));
-    const shift=(heroY-46-36*scale)*lift*(1-dock)/scale;
-    wax.transform='translate3d(0,'+shift+'px,0) rotate('+(-6*Math.sin(stamp*Math.PI))+'deg) scale('+zoom+')';
+    wax.transform='rotate('+(-6*Math.sin(stamp*Math.PI))+'deg) scale('+zoom+')';
     gloss.opacity=.36*ease(427,599)*(1-ease(829,1005));
     gleam.transform='translateX('+(395*ease(410,1000))+'%) skewX(-18deg)';
     front.opacity=shellVis;
-    // Avoid ghosting through the translucent exterior as it materializes.
-    const filled=ease(1590,1740);
+    // Prepaint hidden paper below one 8-bit alpha step, avoiding a cold draw
+    // as the seal settles. Reveal the contents only behind the opaque pocket.
+    const filled=Math.max(.001,ease(1590,1740));
     mask.opacity=filled;
 
     // The opening motion follows the close-up. The paper and the envelope
@@ -389,7 +396,6 @@ html,body{width:100%;height:100%;margin:0;background:#09090c}
     const turn=phase(1840,2690);
     const angle=143*(.81*smooth(turn)+.19*land(turn));
     const inside=angle>=90;
-    const follow=soft(phase(1830,2550));
     const shell=76*follow+exit*soft(phase(2630,end)**1.29);
     const dy='translate3d(0,'+shell+'px,0)';
     const alpha=1-ease(3330,3590);
@@ -397,7 +403,10 @@ html,body{width:100%;height:100%;margin:0;background:#09090c}
     rear.opacity=alpha*filled;
     pocket.opacity=alpha*shellVis;
     flap.opacity=alpha;
-    flap.transform=dy+' perspective(2500px) rotateX('+angle+'deg)';
+    // Ease in perspective so foreshortening cannot push the seal down at lift-off.
+    const perspective=smooth(sat(angle/60));
+    const camera=perspective>0?' perspective('+(2500/perspective)+'px)':'';
+    flap.transform=dy+camera+' rotateX('+angle+'deg)';
     flap.zIndex=inside?'-1':'1';
     face.visibility=inside?'hidden':'visible';
     lining.visibility=inside?'visible':'hidden';
